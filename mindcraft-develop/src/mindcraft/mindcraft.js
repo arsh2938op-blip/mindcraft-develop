@@ -1,34 +1,23 @@
-import { createMindServer, registerAgent, numStateListeners } from './mindserver.js';
+import fs from 'fs';
+import path from 'path';
 import { AgentProcess } from '../process/agent_process.js';
 import { getServer } from './mcserver.js';
-import open from 'open';
 
-let mindserver;
 let connected = false;
 let agent_processes = {};
 let agent_count = 0;
-let mindserver_port = 8080;
 
-export async function init(host_public=false, port=8080, auto_open_ui=true) {
+export async function init(host_public = false, port = 8080, auto_open_ui = false) {
     if (connected) {
-        console.error('Already initiliazed!');
+        console.warn('Mindcraft already initialized.');
         return;
     }
-    mindserver = createMindServer(host_public, port);
-    mindserver_port = port;
     connected = true;
-    if (auto_open_ui) {
-        setTimeout(() => {
-            // check if browser listener is already open
-            if (numStateListeners() === 0) {
-                open('http://localhost:'+port);
-            }
-        }, 3000);
-    }
+    console.log('[Mindcraft] Initialized in headless zero-server mode (Optimized for 8GB RAM).');
 }
 
 export async function createAgent(settings) {
-    if (!settings.profile.name) {
+    if (!settings.profile || !settings.profile.name) {
         console.error('Agent name is required in profile');
         return {
             success: false,
@@ -38,10 +27,19 @@ export async function createAgent(settings) {
     settings = JSON.parse(JSON.stringify(settings));
     let agent_name = settings.profile.name;
     const agentIndex = agent_count++;
-    const viewer_port = 3000 + agentIndex;
-    registerAgent(settings, viewer_port);
     let load_memory = settings.load_memory || false;
     let init_message = settings.init_message || null;
+
+    // Persist settings for the agent process to read directly without any web server
+    try {
+        const botDir = path.resolve('.bots', agent_name);
+        if (!fs.existsSync(botDir)) {
+            fs.mkdirSync(botDir, { recursive: true });
+        }
+        fs.writeFileSync(path.join(botDir, 'settings.json'), JSON.stringify(settings, null, 2), 'utf8');
+    } catch (e) {
+        console.warn(`Could not save settings for ${agent_name}:`, e.message);
+    }
 
     try {
         try {
@@ -57,7 +55,7 @@ export async function createAgent(settings) {
             console.warn(`Attempting to connect anyway...`);
         }
 
-        const agentProcess = new AgentProcess(agent_name, mindserver_port);
+        const agentProcess = new AgentProcess(agent_name);
         agentProcess.start(load_memory, init_message, agentIndex);
         agent_processes[settings.profile.name] = agentProcess;
     } catch (error) {
@@ -81,8 +79,7 @@ export function getAgentProcess(agentName) {
 export function startAgent(agentName) {
     if (agent_processes[agentName]) {
         agent_processes[agentName].forceRestart();
-    }
-    else {
+    } else {
         console.error(`Cannot start agent ${agentName}; not found`);
     }
 }
@@ -101,11 +98,11 @@ export function destroyAgent(agentName) {
 }
 
 export function shutdown() {
-    console.log('Shutting down');
+    console.log('[Mindcraft] Shutting down headless agents');
     for (let agentName in agent_processes) {
         agent_processes[agentName].stop();
     }
     setTimeout(() => {
         process.exit(0);
-    }, 2000);
+    }, 1000);
 }

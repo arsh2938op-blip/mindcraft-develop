@@ -1,17 +1,9 @@
 {
     "name": "qwen",
 
-    "cooldown": 5000,
+    "cooldown": 2000,
 
-    "model": {
-        "api": "qwen",
-        "url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-        "model": "qwen-max"
-    },
+    "model": "gemini-2.5-flash",
 
-    "embedding": {
-        "api": "qwen",
-        "url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-        "model": "text-embedding-v3"
-    }
+    "embedding": "gemini"
 }

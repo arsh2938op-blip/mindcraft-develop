@@ -1,7 +1,7 @@
 {
     "name": "deepseek",
 
-    "model": "deepseek-chat",
+    "model": "gemini-2.5-flash",
 
-    "embedding": "openai"
+    "embedding": "gemini"
 }

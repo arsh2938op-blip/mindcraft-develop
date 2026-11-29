@@ -13,6 +13,7 @@ import convoManager from './conversation.js';
 import { handleTranslation, handleEnglishTranslation } from '../utils/translator.js';
 import { addBrowserViewer } from './vision/browser_viewer.js';
 import { serverProxy, sendOutputToServer } from './mindserver_proxy.js';
+import memoryBridge from './flameagi/memory/bridge.js';
 import settings from './settings.js';
 import { Task } from './tasks/tasks.js';
 import { speak } from './speak.js';
@@ -93,6 +94,11 @@ export class Agent {
       this.bot.on('login', () => {
     console.log(this.name, 'logged in!');
     serverProxy.login();
+    try {
+        memoryBridge.syncBotState(this, { currentAction: 'Logged into server', urgent: true });
+    } catch (e) {
+        console.warn('Bridge login sync error:', e);
+    }
 
     /*
      * ========================================================
@@ -205,6 +211,27 @@ export class Agent {
             startAt: 14,
             bannedFood: ["rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "chicken"]
         };
+
+        // Shared Memory Bridge listeners
+        this.bot.on('health', () => {
+            try {
+                memoryBridge.syncBotState(this, { currentAction: 'Health/Food update' });
+            } catch {}
+        });
+
+        this.bot.on('entityDead', (entity) => {
+            try {
+                if (entity && (entity.type === 'mob' || entity.name)) {
+                    memoryBridge.recordThreatEliminated(this, entity.name || 'hostile mob');
+                }
+            } catch {}
+        });
+
+        setInterval(() => {
+            try {
+                memoryBridge.syncBotState(this);
+            } catch {}
+        }, 3000);
 
         if (save_data?.self_prompt) {
             if (init_message) {

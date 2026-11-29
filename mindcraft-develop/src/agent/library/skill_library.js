@@ -1,14 +1,15 @@
 import { cosineSimilarity } from '../../utils/math.js';
 import { getSkillDocs } from './index.js';
 import { wordOverlapScore } from '../../utils/text.js';
+import { localEmbedder } from '../../utils/localEmbeddings.js';
 
 export class SkillLibrary {
-    constructor(agent,embedding_model) {
+    constructor(agent, embedding_model) {
         this.agent = agent;
-        this.embedding_model = embedding_model;
+        this.embedding_model = embedding_model || localEmbedder;
         this.skill_docs_embeddings = {};
         this.skill_docs = null;
-        this.always_show_skills = ['skills.placeBlock', 'skills.wait', 'skills.breakBlockAt']
+        this.always_show_skills = ['skills.placeBlock', 'skills.wait', 'skills.breakBlockAt'];
     }
     async initSkillLibrary() {
         const skillDocs = getSkillDocs();
@@ -23,8 +24,8 @@ export class SkillLibrary {
                 });
                 await Promise.all(embeddingPromises);
             } catch (error) {
-                console.warn('Error with embedding model, using word-overlap instead.');
-                this.embedding_model = null;
+                console.warn('Embedding model error, falling back to localEmbedder.');
+                this.embedding_model = localEmbedder;
             }
         }
         this.always_show_skills_docs = {};

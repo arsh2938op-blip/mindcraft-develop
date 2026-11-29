@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
+import { localEmbedder } from '../../../utils/localEmbeddings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,7 +35,7 @@ const DEFAULT_KNOWLEDGE = {
 export default class FlameMemory {
     constructor(options = {}) {
         this.memoryBank = options.memoryBank ?? null;
-        this.embeddingModel = options.embeddingModel ?? null;
+        this.embeddingModel = options.embeddingModel ?? localEmbedder;
         this.worldMemory = options.worldMemory ?? null;
 
         this.memoryFile =
@@ -770,7 +771,7 @@ export default class FlameMemory {
     }
 
     setEmbeddingModel(model) {
-        this.embeddingModel = model;
+        this.embeddingModel = model || localEmbedder;
         return this;
     }
 

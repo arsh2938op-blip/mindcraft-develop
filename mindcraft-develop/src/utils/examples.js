@@ -1,10 +1,11 @@
 import { cosineSimilarity } from './math.js';
 import { stringifyTurns, wordOverlapScore } from './text.js';
+import { localEmbedder } from './localEmbeddings.js';
 
 export class Examples {
     constructor(model, select_num=2) {
         this.examples = [];
-        this.model = model;
+        this.model = model || localEmbedder;
         this.select_num = select_num;
         this.embeddings = {};
     }
@@ -38,8 +39,8 @@ export class Examples {
             // Wait for all embeddings to complete
             await Promise.all(embeddingPromises);
         } catch (err) {
-            console.warn('Error with embedding model, using word-overlap instead.');
-            this.model = null;
+            console.warn('Embedding model error, falling back to localEmbedder.');
+            this.model = localEmbedder;
         }
     }
 

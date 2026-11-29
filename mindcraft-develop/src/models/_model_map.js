@@ -1,16 +1,23 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { Gemini } from './gemini.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Dynamically discover model classes in this directory.
-// Each model class must export a static `prefix` string.
+// Whitelist of active model providers: 100% Gemini & local FlameAGI/Ollama stack
+const ALLOWED_PROVIDERS = new Set(['google', 'FlameAGI', 'ollama']);
+
+// Dynamically discover supported model classes in this directory
 const apiMap = await (async () => {
-    const map = {};
+    const map = {
+        'google': Gemini
+    };
+
     const files = (await fs.readdir(__dirname))
-        .filter(f => f.endsWith('.js') && f !== '_model_map.js' && f !== 'prompter.js');
+        .filter(f => f.endsWith('.js') && f !== '_model_map.js' && f !== 'prompter.js' && f !== 'gpt.js' && f !== 'groq.js');
+
     for (const file of files) {
         try {
             const moduleUrl = pathToFileURL(path.join(__dirname, file)).href;
@@ -18,74 +25,97 @@ const apiMap = await (async () => {
             for (const exported of Object.values(mod)) {
                 if (typeof exported === 'function' && Object.prototype.hasOwnProperty.call(exported, 'prefix')) {
                     const prefix = exported.prefix;
-                    if (typeof prefix === 'string' && prefix.length > 0) {
+                    if (typeof prefix === 'string' && ALLOWED_PROVIDERS.has(prefix)) {
                         map[prefix] = exported;
                     }
                 }
             }
         } catch (e) {
-            console.warn('Failed to load model module:', file, e?.message || e);
+            console.warn('[ModelMap] Failed to load model module:', file, e?.message || e);
         }
     }
     return map;
 })();
 
+/**
+ * Standardize model routing exclusively to Gemini (or local Ollama/FlameAGI).
+ * Automatically redirects all legacy paid third-party models (Claude, GPT, DeepSeek, Groq, etc.) to Gemini.
+ */
 export function selectAPI(profile) {
     if (typeof profile === 'string' || profile instanceof String) {
-        profile = {model: profile};
+        profile = { model: profile };
     }
-    // backwards compatibility with local->ollama
+
+    if (!profile) {
+        profile = { model: 'gemini-2.5-flash', api: 'google' };
+    }
+
+    // Local / Ollama backwards compatibility
     if (profile.api?.includes('local') || profile.model?.includes('local')) {
         profile.api = 'ollama';
         if (profile.model) {
             profile.model = profile.model.replace('local', 'ollama');
         }
+        return profile;
     }
-    if (!profile.api) {
-        const api = Object.keys(apiMap).find(key => profile.model?.startsWith(key));
-        if (api) {
-            profile.api = api;
-        }
-        else {
-            // check for some common models that do not require prefixes
-            if (profile.model.includes('gpt') || profile.model.includes('o1')|| profile.model.includes('o3'))
-                profile.api = 'openai';
-            else if (profile.model.includes('FlameAGI'))
-                profile.api = 'ollama';
-            else if (profile.model.includes('claude'))
-                profile.api = 'anthropic';
-            else if (profile.model.includes('gemini'))
-                profile.api = "google";
-            else if (profile.model.includes('grok'))
-                profile.api = 'xai';
-            else if (profile.model.includes('mistral'))
-                profile.api = 'mistral';
-            else if (profile.model.includes('deepseek'))
-                profile.api = 'deepseek';
-            else if (profile.model.includes('qwen'))
-                profile.api = 'qwen';
-        }
-        if (!profile.api) {
-            throw new Error('Unknown model:', profile.model);
-        }
+
+    if (profile.model?.startsWith('FlameAGI') || profile.api === 'FlameAGI') {
+        profile.api = 'FlameAGI';
+        return profile;
     }
-    if (!apiMap[profile.api]) {
-        throw new Error('Unknown api:', profile.api);
+
+    if (profile.model?.startsWith('ollama') || profile.api === 'ollama') {
+        profile.api = 'ollama';
+        return profile;
     }
-    let model_name = profile.model.replace(profile.api + '/', ''); // remove prefix
-    profile.model = model_name === "" ? null : model_name; // if model is empty, set to null
+
+    const rawModel = (profile.model || '').toLowerCase();
+    const rawApi = (profile.api || '').toLowerCase();
+
+    // Check for paid third-party providers to purge & redirect to Gemini
+    const isPaidProvider = 
+        rawApi.includes('openai') || rawApi.includes('gpt') ||
+        rawApi.includes('anthropic') || rawApi.includes('claude') ||
+        rawApi.includes('groq') || rawApi.includes('deepseek') ||
+        rawApi.includes('mistral') || rawApi.includes('xai') ||
+        rawApi.includes('qwen') || rawApi.includes('azure') ||
+        rawApi.includes('mercury') || rawApi.includes('cerebras') ||
+        rawModel.includes('gpt') || rawModel.includes('o1') || rawModel.includes('o3') ||
+        rawModel.includes('claude') || rawModel.includes('deepseek') ||
+        rawModel.includes('groq') || rawModel.includes('mistral') ||
+        rawModel.includes('grok') || rawModel.includes('qwen');
+
+    if (isPaidProvider) {
+        console.log(`[ModelMap] Redirecting legacy paid model "${profile.model || profile.api}" -> Gemini.`);
+        profile.api = 'google';
+        return profile;
+    }
+
+    // Default to Google Gemini for everything else
+    profile.api = 'google';
+    if (!profile.model || profile.model === 'default') {
+        profile.model = 'gemini-2.5-flash';
+    }
+
+    let model_name = profile.model.replace(profile.api + '/', ''); // remove prefix if present
+    profile.model = model_name === '' ? 'gemini-2.5-flash' : model_name;
     return profile;
 }
 
 export function createModel(profile) {
-    if (!!apiMap[profile.model]) {
-        // if the model value is an api (instead of a specific model name)
-        // then set model to null so it uses the default model for that api
-        profile.model = null;
+    if (!profile) {
+        return new Gemini('gemini-2.5-flash');
     }
-    if (!apiMap[profile.api]) {
-        throw new Error('Unknown api:', profile.api);
+
+    if (typeof profile === 'string') {
+        profile = selectAPI(profile);
     }
-    const model = new apiMap[profile.api](profile.model, profile.url, profile.params);
-    return model;
+
+    if (!profile.api || !apiMap[profile.api]) {
+        // Fallback to Gemini
+        return new Gemini(profile.model || 'gemini-2.5-flash', profile.url, profile.params);
+    }
+
+    const ModelClass = apiMap[profile.api] || Gemini;
+    return new ModelClass(profile.model, profile.url, profile.params);
 }

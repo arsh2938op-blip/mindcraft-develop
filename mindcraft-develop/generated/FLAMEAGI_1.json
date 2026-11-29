@@ -1,0 +1,5 @@
+{
+    "name": "FLAMEAGI_1",
+    "model": "FlameAGI/gemma2:2b",
+    "embedding": "gemini"
+}

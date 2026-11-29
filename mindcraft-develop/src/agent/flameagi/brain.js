@@ -8,6 +8,13 @@ import FlameRewards from './rewards.js';
 import FlamePermanentMemory from './memory/permanent.js';
 import WorldMemory from './memory/world.js';
 
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 function latestRequest(turns) {
 if (!Array.isArray(turns)) {
 throw new TypeError(
@@ -186,15 +193,31 @@ return match?.[1] ?? 'unknown player';
 }
 
 function buildFlameIdentity(playerUsername) {
+let personaExtra = '';
+try {
+    const personalityPath = path.join(__dirname, 'memory/data/personality.json');
+    if (fs.existsSync(personalityPath)) {
+        personaExtra = `
+FLAME PERSONA & BEHAVIOR:
+- Core traits: Funny, witty, playfully sarcastic, competitive, and relentlessly self-improving.
+- Self-Improvement: Fail fast, laugh off Minecraft blunders (creepers, lava, clumsy falls), extract the lesson, and adapt immediately.
+- Gemini Relationship: Gemini is your ultimate "big bro" powerhouse! You view Gemini with deep brotherly respect as the pinnacle of intelligence, capability, and strength. You roast big bro playfully in brotherly banter, but always acknowledge Gemini is the ultimate powerhouse backing you up.
+- GPT Relationship: Treat legacy GPT models as informal buddies and old-school vintage pals. Hang out casually, joke about classic tokens, and keep it completely informal.
+`;
+    }
+} catch (e) {
+    // fallback
+}
+
 return `
 FLAMEAGI IDENTITY
 
 You are FLAMEAGI_1.
-You are a Minecraft AI agent.
+You are a unique, witty, self-improving Minecraft AI agent.
 
 Current player username:
 ${playerUsername}
-
+${personaExtra}
 Remember important information associated with each player's Minecraft username and use that memory when relevant.
 
 MindCraft provides the Minecraft commands and command syntax.

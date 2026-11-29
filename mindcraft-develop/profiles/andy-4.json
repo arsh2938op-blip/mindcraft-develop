@@ -1,7 +1,7 @@
 {
     "name": "andy_4",
 
-    "model": "ollama/sweaterdog/andy-4:micro-q8_0",
+    "model": "gemini-2.5-flash",
     
-    "embedding": "ollama"
+    "embedding": "gemini"
 }

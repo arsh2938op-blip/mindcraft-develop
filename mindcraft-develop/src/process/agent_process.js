@@ -1,13 +1,12 @@
 import { spawn } from 'child_process';
-import { logoutAgent } from '../mindcraft/mindserver.js';
 
 export class AgentProcess {
-    constructor(name, port) {
+    constructor(name, port = 8080) {
         this.name = name;
         this.port = port;
     }
 
-    start(load_memory=false, init_message=null, count_id=0) {
+    start(load_memory = false, init_message = null, count_id = 0) {
         this.count_id = count_id;
         this.running = true;
 
@@ -27,9 +26,8 @@ export class AgentProcess {
         
         let last_restart = Date.now();
         agentProcess.on('exit', (code, signal) => {
-            console.log(`Agent process exited with code ${code} and signal ${signal}`);
+            console.log(`Agent process for ${this.name} exited with code ${code} and signal ${signal}`);
             this.running = false;
-            logoutAgent(this.name);
             
             if (code > 1) {
                 console.log(`Ending task`);
@@ -42,14 +40,14 @@ export class AgentProcess {
                     console.error(`Agent process exited too quickly and will not be restarted.`);
                     return;
                 }
-                console.log('Restarting agent...');
-                this.start(true, 'Agent process restarted.', count_id, this.port);
+                console.log(`Restarting agent ${this.name}...`);
+                this.start(true, 'Agent process restarted.', count_id);
                 last_restart = Date.now();
             }
         });
     
         agentProcess.on('error', (err) => {
-            console.error('Agent process error:', err);
+            console.error(`Agent ${this.name} process error:`, err);
         });
 
         this.process = agentProcess;

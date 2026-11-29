@@ -1,6 +1,7 @@
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'fs';
 import { NPCData } from './npc/data.js';
 import settings from './settings.js';
+import memoryBridge from './flameagi/memory/bridge.js';
 
 
 export class History {
@@ -91,6 +92,9 @@ export class History {
             };
             writeFileSync(this.memory_fp, JSON.stringify(data, null, 2));
             console.log('Saved memory to:', this.memory_fp);
+            try {
+                memoryBridge.syncBotState(this.agent);
+            } catch {}
         } catch (error) {
             console.error('Failed to save history:', error);
             throw error;

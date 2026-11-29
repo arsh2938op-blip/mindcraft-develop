@@ -3,6 +3,7 @@ import * as world from './library/world.js';
 import * as mc from '../utils/mcdata.js';
 import settings from './settings.js'
 import convoManager from './conversation.js';
+import memoryBridge from './flameagi/memory/bridge.js';
 
 async function say(agent, message) {
     agent.bot.modes.behavior_log += message + '\n';
@@ -84,6 +85,37 @@ const modes_list = [
             }
             else if (agent.isIdle()) {
                 bot.clearControlStates(); // clear jump if not in danger or doing anything else
+            }
+        }
+    },
+    {
+        name: 'leader_defense',
+        description: 'Protect and defend leader Emperorop7528 against all nearby hostile mobs.',
+        interrupts: ['action:followPlayer', 'hunting', 'item_collecting'],
+        on: true,
+        active: false,
+        update: async function (agent) {
+            const bot = agent.bot;
+            if (!bot) return;
+            const leaderName = 'Emperorop7528';
+            const leaderPlayer = bot.players ? bot.players[leaderName] : null;
+            const leaderEntity = leaderPlayer?.entity;
+
+            // If leader is nearby, scan for hostile threats targeting or close to the leader
+            if (leaderEntity && leaderEntity.position && bot.entity) {
+                const threat = world.getNearestEntityWhere(bot, entity => {
+                    if (!mc.isHostile(entity)) return false;
+                    const distToLeader = leaderEntity.position.distanceTo(entity.position);
+                    return distToLeader <= 12;
+                }, 20);
+
+                if (threat && await world.isClearPath(bot, threat)) {
+                    say(agent, `Engaging ${threat.name.replace("_", " ")} to protect Emperorop7528!`);
+                    memoryBridge.recordAction(agent, 'Defending Emperorop7528', `Attacking ${threat.name}`);
+                    execute(this, agent, async () => {
+                        await skills.defendSelf(bot, 12);
+                    });
+                }
             }
         }
     },

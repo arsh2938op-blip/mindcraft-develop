@@ -1,0 +1,31 @@
+{
+  "botName": "FLAMEAGI_1",
+  "status": "offline",
+  "health": 20,
+  "food": 20,
+  "position": null,
+  "dimension": "overworld",
+  "currentAction": "Initial defensive standby for Emperorop7528",
+  "recentActions": [],
+  "inventory": {
+    "heldItem": null,
+    "armor": {},
+    "weapons": [],
+    "food": [],
+    "resources": {},
+    "totalSlotsUsed": 0
+  },
+  "leaderDefense": {
+    "targetLeader": "Emperorop7528",
+    "leaderFound": false,
+    "leaderDistance": null,
+    "leaderPosition": null,
+    "leaderHealth": null,
+    "defenseMode": "patrol",
+    "defenseSummary": "Leader Emperorop7528 is not currently detected in sensory range.",
+    "threatsEliminated": 0,
+    "threatsNearby": [],
+    "lastDefenseEvent": null
+  },
+  "updatedAt": "2026-11-01T14:30:00.737Z"
+}

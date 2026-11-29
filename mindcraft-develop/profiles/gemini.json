@@ -1,9 +1,11 @@
 {
     "name": "gemini",
 
-    "model": "gemini-3-flash-preview",
+    "model": "gemini-2.5-flash",
 
-    "speak_model": "google/gemini-2.5-flash-preview-tts/Kore",
+    "embedding": "gemini",
 
-    "cooldown": 2000
+    "speak_model": "system",
+
+    "cooldown": 1000
 }

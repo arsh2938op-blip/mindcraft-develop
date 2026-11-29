@@ -1,10 +1,12 @@
-import { io } from 'socket.io-client';
+import { EventEmitter } from 'events';
+import fs from 'fs';
+import path from 'path';
 import convoManager from './conversation.js';
-import { setSettings } from './settings.js';
+import settings, { setSettings } from './settings.js';
 import { getFullState } from './library/full_state.js';
 
-// agent's individual connection to the mindserver
-// always connect to localhost
+// Headless in-memory proxy for agent communication
+// Zero web server, zero socket.io network overhead, optimized for 8GB RAM
 
 class MindServerProxy {
     constructor() {
@@ -12,37 +14,55 @@ class MindServerProxy {
             return MindServerProxy.instance;
         }
         
-        this.socket = null;
+        this.socket = new EventEmitter();
         this.connected = false;
         this.agents = [];
+        this.name = null;
+        this.agent = null;
         MindServerProxy.instance = this;
     }
 
-    async connect(name, port) {
-        if (this.connected) return;
-        
+    async connect(name, port = 8080) {
         this.name = name;
-        this.socket = io(`http://localhost:${port}`);
-
-        await new Promise((resolve, reject) => {
-            this.socket.on('connect', resolve);
-            this.socket.on('connect_error', (err) => {
-                console.error('Connection failed:', err);
-                reject(err);
-            });
-        });
-
         this.connected = true;
-        console.log(name, 'connected to MindServer');
 
-        this.socket.on('disconnect', () => {
-            console.log('Disconnected from MindServer');
-            this.connected = false;
-            if (this.agent) {
-                this.agent.cleanKill('Disconnected from MindServer. Killing agent process.');
+        // Load settings directly from disk without HTTP/socket server
+        let loadedSettings = null;
+        const candidatePaths = [
+            path.resolve('.bots', name, 'settings.json'),
+            path.resolve('bots', name, 'settings.json'),
+            path.resolve('generated', `${name}_settings.json`)
+        ];
+
+        for (const p of candidatePaths) {
+            try {
+                if (fs.existsSync(p)) {
+                    loadedSettings = JSON.parse(fs.readFileSync(p, 'utf8'));
+                    break;
+                }
+            } catch (err) {
+                console.warn(`[Proxy] Failed to read ${p}:`, err.message);
             }
-        });
+        }
 
+        if (loadedSettings) {
+            setSettings(loadedSettings);
+        } else if (settings && settings.profile) {
+            console.log(`[Proxy] Using existing memory settings for ${name}`);
+        } else {
+            // Check default profiles
+            const profileCandidate = path.resolve('profiles', `${name}.json`);
+            if (fs.existsSync(profileCandidate)) {
+                try {
+                    const prof = JSON.parse(fs.readFileSync(profileCandidate, 'utf8'));
+                    setSettings({ profile: prof });
+                } catch {
+                    // ignore
+                }
+            }
+        }
+
+        // Setup local event handlers on our in-memory EventEmitter
         this.socket.on('chat-message', (agentName, json) => {
             convoManager.receiveFromBot(agentName, json);
         });
@@ -51,50 +71,35 @@ class MindServerProxy {
             this.agents = agents;
             convoManager.updateAgents(agents);
             if (this.agent?.task) {
-                console.log(this.agent.name, 'updating available agents');
                 this.agent.task.updateAvailableAgents(agents);
             }
         });
 
         this.socket.on('restart-agent', (agentName) => {
-            console.log(`Restarting agent: ${agentName}`);
-            this.agent.cleanKill();
+            console.log(`[Proxy] Restarting agent: ${agentName}`);
+            this.agent?.cleanKill();
         });
-		
+
         this.socket.on('send-message', (data) => {
             try {
-                this.agent.respondFunc(data.from, data.message);
+                this.agent?.respondFunc(data.from, data.message);
             } catch (error) {
-                console.error('Error: ', JSON.stringify(error, Object.getOwnPropertyNames(error)));
+                console.error('[Proxy] Error responding to message: ', error);
             }
         });
 
         this.socket.on('get-full-state', (callback) => {
             try {
                 const state = getFullState(this.agent);
-                callback(state);
+                if (typeof callback === 'function') callback(state);
             } catch (error) {
-                console.error('Error getting full state:', error);
-                callback(null);
+                console.error('[Proxy] Error getting full state:', error);
+                if (typeof callback === 'function') callback(null);
             }
         });
 
-        // Request settings and wait for response
-        await new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                reject(new Error('Settings request timed out after 5 seconds'));
-            }, 5000);
-
-            this.socket.emit('get-settings', name, (response) => {
-                clearTimeout(timeout);
-                if (response.error) {
-                    return reject(new Error(response.error));
-                }
-                setSettings(response.settings);
-                this.socket.emit('connect-agent-process', name);
-                resolve();
-            });
-        });
+        console.log(`[Proxy] Agent ${name} initialized in headless zero-server mode.`);
+        return Promise.resolve();
     }
 
     setAgent(agent) {
@@ -106,14 +111,15 @@ class MindServerProxy {
     }
 
     getNumOtherAgents() {
-        return this.agents.length - 1;
+        return Math.max(0, this.agents.length - 1);
     }
 
     login() {
-        this.socket.emit('login-agent', this.agent.name);
+        console.log(`[Proxy] Agent ${this.agent?.name || this.name} logged into world.`);
     }
 
     shutdown() {
+        console.log(`[Proxy] Agent ${this.agent?.name || this.name} requested shutdown.`);
         this.socket.emit('shutdown');
     }
 
@@ -122,15 +128,15 @@ class MindServerProxy {
     }
 }
 
-// Create and export a singleton instance
+// Create and export singleton instance
 export const serverProxy = new MindServerProxy();
 
-// for chatting with other bots
+// For chatting with other bots
 export function sendBotChatToServer(agentName, json) {
     serverProxy.getSocket().emit('chat-message', agentName, json);
 }
 
-// for sending general output to server for display
+// For sending general output
 export function sendOutputToServer(agentName, message) {
     serverProxy.getSocket().emit('bot-output', agentName, message);
 }

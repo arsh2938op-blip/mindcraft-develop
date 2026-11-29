@@ -1,6 +1,7 @@
 import { strictFormat } from '../utils/text.js';
 
 import FlameBrain from '../agent/flameagi/brain.js';
+import { Gemini } from './gemini.js';
 
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -116,16 +117,30 @@ export class FlameAGI {
 
         /*
          * ====================================================
-         * OLLAMA
+         * MODEL ENGINE (GEMINI POWERHOUSE / LOCAL OLLAMA)
          * ====================================================
          */
 
-        this.ollama =
-            new Ollama(
+        const isLocalOllama = 
+            typeof this.model_name === 'string' &&
+            (this.model_name.startsWith('ollama') || this.model_name.includes('gemma') || this.model_name.includes('llama'));
+
+        if (isLocalOllama) {
+            this.engine = new Ollama(
                 this.model_name,
                 this.url,
                 this.params
             );
+        } else {
+            console.log('[FlameAGI] Powered by Gemini (the ultimate big bro powerhouse).');
+            this.engine = new Gemini(
+                this.model_name || 'gemini-2.5-flash',
+                this.url,
+                this.params
+            );
+        }
+
+        this.ollama = this.engine; // Backwards compatibility
 
 
         /*
@@ -151,7 +166,7 @@ export class FlameAGI {
             new FlameBrain({
 
                 model:
-                    this.ollama,
+                    this.engine,
 
                 agent:
                     params?.agent ?? null
@@ -215,7 +230,7 @@ export class FlameAGI {
 
     async embed(text) {
 
-        return await this.ollama.embed(
+        return await this.engine.embed(
             text
         );
     }
@@ -226,7 +241,7 @@ export class FlameAGI {
      * VISION
      * ========================================================
      *
-     * Vision currently remains a direct Ollama operation.
+     * Vision routes directly through the engine (Gemini multimodal or local).
      *
      * ========================================================
      */
@@ -237,14 +252,10 @@ export class FlameAGI {
         imageBuffer
     ) {
 
-        return await this.ollama.sendVisionRequest(
-
+        return await this.engine.sendVisionRequest(
             messages,
-
             systemMessage,
-
             imageBuffer
-
         );
     }
 }

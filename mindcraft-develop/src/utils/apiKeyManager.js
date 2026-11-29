@@ -8,6 +8,15 @@ function init(provider) {
     const raw = process.env[provider];
 
     if (!raw) {
+        const legacyKeys = [
+            'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQCLOUD_API_KEY',
+            'REPLICATE_API_KEY', 'HUGGINGFACE_API_KEY', 'QWEN_API_KEY',
+            'XAI_API_KEY', 'MISTRAL_API_KEY', 'DEEPSEEK_API_KEY'
+        ];
+        if (legacyKeys.includes(provider)) {
+            managers[provider] = { keys: ['purged_key'], currentIndex: 0 };
+            return;
+        }
         throw new Error(`Missing environment variable: ${provider}`);
     }
 
@@ -64,10 +73,10 @@ export function resetKey(provider) {
 export function getCurrentKey(provider) {
     init(provider);
 
-   const manager = managers[provider];
+    const manager = managers[provider];
 
-return {
-    current: manager.currentIndex + 1,
-    total: manager.keys.length
-};
+    return {
+        current: manager.currentIndex + 1,
+        total: manager.keys.length
+    };
 }

@@ -1,12 +1,7 @@
 {
     "name": "gpt",
 
-    "model": {
-        "model": "gpt-5.4",
-        "params": {
-            "reasoning": {
-                "effort": "low"
-            }
-        }
-    }
+    "model": "gemini-2.5-flash",
+
+    "embedding": "gemini"
 }

@@ -1,3 +1,5 @@
+import memoryBridge from './flameagi/memory/bridge.js';
+
 export class ActionManager {
     constructor(agent) {
         this.agent = agent;
@@ -95,6 +97,9 @@ export class ActionManager {
             this.executing = true;
             this.currentActionLabel = actionLabel;
             this.currentActionFn = actionFn;
+            try {
+                memoryBridge.recordAction(this.agent, actionLabel);
+            } catch {}
 
             // timeout in minutes
             if (timeout > 0) {
